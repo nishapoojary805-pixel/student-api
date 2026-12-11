@@ -1,0 +1,298 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusConnect Dashboard</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f4f1ff;
+            color: #292344;
+        }
+
+        header {
+            background: #5b35a5;
+            color: white;
+            padding: 22px 35px;
+        }
+
+        main {
+            max-width: 1000px;
+            margin: 35px auto;
+            padding: 20px;
+        }
+
+        .welcome {
+            margin-bottom: 25px;
+        }
+
+        .welcome h2 {
+            color: #5b35a5;
+            margin-bottom: 8px;
+        }
+
+        .welcome p {
+            margin-bottom: 10px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 18px;
+            margin-bottom: 25px;
+        }
+
+        .card, .section {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #ddd5f5;
+            margin-bottom: 20px;
+        }
+
+        .card h3 {
+            color: #6b4bb1;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            font-size: 26px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 9px 0;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+        }
+
+        button {
+            background: #5b35a5;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 7px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background: #42247e;
+        }
+
+        .attendance-link {
+            display: inline-block;
+            text-decoration: none;
+            background: #5b35a5;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 7px;
+            margin-top: 10px;
+        }
+
+        .attendance-link:hover {
+            background: #42247e;
+        }
+
+        #studentList p {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        #message, #addMessage {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>CampusConnect</h1>
+    <p>Student Management System</p>
+</header>
+
+<main>
+
+    <div class="welcome">
+        <h2>Welcome to CampusConnect!</h2>
+        <p>Manage student information from one place.</p>
+
+        <a href="/attendance.html" class="attendance-link">
+            Subjects & Attendance
+        </a>
+    </div>
+
+    <div class="cards">
+        <div class="card">
+            <h3>Total Students</h3>
+            <p id="totalStudents">0</p>
+        </div>
+
+        <div class="card">
+            <h3>System Status</h3>
+            <p style="font-size:18px;">Connected</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Add New Student</h2>
+
+        <form id="studentForm">
+            <input type="text" id="name"
+                placeholder="Student Name" required>
+
+            <input type="text" id="rollNumber"
+                placeholder="Roll Number" required>
+
+            <input type="email" id="email"
+                placeholder="Student Email" required>
+
+            <input type="text" id="marks"
+                placeholder="Marks (example: 85,90,88)">
+
+            <button type="submit">Add Student</button>
+        </form>
+
+        <p id="addMessage"></p>
+    </div>
+
+    <div class="section">
+        <h2>Student Dashboard</h2>
+
+        <button onclick="loadStudents()">Refresh Students</button>
+
+        <p id="message"></p>
+
+        <div id="studentList"></div>
+    </div>
+
+</main>
+
+<script>
+
+async function loadStudents() {
+
+    const token = localStorage.getItem("token");
+    const message = document.getElementById("message");
+    const studentList = document.getElementById("studentList");
+
+    if (!token) {
+        window.location.href = "/login.html";
+        return;
+    }
+
+    message.textContent = "Loading students...";
+    studentList.innerHTML = "";
+
+    try {
+        const response = await fetch("/api/students", {
+            headers: {
+                "Authorization": "Bearer " + token
+            }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to load students");
+        }
+
+        document.getElementById("totalStudents").textContent =
+            result.total;
+
+        message.textContent = "Students loaded successfully!";
+
+        result.data.forEach(student => {
+            const item = document.createElement("p");
+
+            item.textContent =
+                student.name + " - " +
+                (student.rollNumber || "No roll number") +
+                " - " + student.email;
+
+            studentList.appendChild(item);
+        });
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+
+document.getElementById("studentForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const token = localStorage.getItem("token");
+    const addMessage = document.getElementById("addMessage");
+
+    if (!token) {
+        window.location.href = "/login.html";
+        return;
+    }
+
+    const marksInput = document.getElementById("marks").value;
+
+    const marks = marksInput.trim() === ""
+        ? []
+        : marksInput.split(",").map(mark => Number(mark.trim()));
+
+    if (marks.some(mark => !Number.isFinite(mark))) {
+        addMessage.textContent = "Please enter valid marks.";
+        return;
+    }
+
+    const student = {
+        name: document.getElementById("name").value.trim(),
+        rollNumber: document.getElementById("rollNumber").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        marks: marks
+    };
+
+    try {
+        const response = await fetch("/api/students", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify(student)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to add student");
+        }
+
+        addMessage.textContent = "Student added successfully!";
+
+        document.getElementById("studentForm").reset();
+
+        loadStudents();
+
+    } catch (error) {
+        addMessage.textContent = error.message;
+    }
+});
+
+
+window.addEventListener("DOMContentLoaded", loadStudents);
+
+</script>
+
+</body>
+</html>

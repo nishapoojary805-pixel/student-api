@@ -1,59 +1,65 @@
-const router = require("express").Router();
-const { body, validationResult } = require("express-validator");
-const Student = require("../models/Student");
+const express = require('express');
+const router = express.Router();
 
-const rules = [
-  body("name").notEmpty(),
-  body("rollNumber").notEmpty(),
-  body("email").isEmail()
-];
+const Student = require('../models/Student');
+const authMiddleware = require('../middleware/authMiddleware');
+const roleMiddleware = require('../middleware/roleMiddleware');
 
-const handle = (fn) => async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ success: false, message: "Invalid input", errors: errors.array() });
+// Apply authentication
+router.use(authMiddleware);
+
+
+// GET LOGGED-IN STUDENT PROFILE
+router.get('/my', roleMiddleware('student'), async (req, res) => {
+    try {
+        // Find student linked to logged-in user
+        const student = await Student.findOne({
+            user: req.user.id
+        });
+
+        if (!student) {
+            return res.status(404).json({
+                success: false,
+                message: 'Student profile is not linked to your account.'
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Student profile fetched successfully',
+            data: student
+        });
+
+    } catch (error) {
+        console.error('Student Profile Error:', error);
+
+        res.status(500).json({
+            success: false,
+            message: 'Server error',
+            error: error.message
+        });
     }
-    await fn(req, res);
-  } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
-  }
-};
+});
 
-const send = (res, student) => student
-  ? res.json({ success: true, data: student })
-  : res.status(404).json({ success: false, message: "Student not found" });
 
-const options = { returnDocument: "after", runValidators: true };
+// GET ALL STUDENTS (FACULTY / ADMIN)
+router.get('/', roleMiddleware('faculty', 'admin'), async (req, res) => {
+    try {
+        const students = await Student.find();
 
-router.get("/", handle(async (req, res) => {
-  const page = Math.max(parseInt(req.query.page) || 1, 1);
-  const limit = Math.max(parseInt(req.query.limit) || 10, 1);
-  const search = String(req.query.search || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const filter = search ? { name: new RegExp(search, "i") } : {};
-  const sort = req.query.sort === "marks" ? { "marks.score": -1 } : { enrolledAt: -1 };
-  const total = await Student.countDocuments(filter);
-  const data = await Student.find(filter).sort(sort).skip((page - 1) * limit).limit(limit);
-  res.json({ success: true, data, total, page, limit, totalPages: Math.ceil(total / limit) });
-}));
+        res.status(200).json({
+            success: true,
+            count: students.length,
+            data: students
+        });
 
-router.get("/:id", handle(async (req, res) => send(res, await Student.findById(req.params.id))));
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
 
-router.post("/", rules, handle(async (req, res) => {
-  const student = await Student.create(req.body);
-  res.status(201).json({ success: true, data: student });
-}));
-
-router.put("/:id", rules, handle(async (req, res) =>
-  send(res, await Student.findOneAndReplace({ _id: req.params.id }, req.body, options))));
-
-router.patch("/:id", handle(async (req, res) =>
-  send(res, await Student.findByIdAndUpdate(req.params.id, req.body, options))));
-
-router.delete("/:id", handle(async (req, res) => {
-  const student = await Student.findByIdAndDelete(req.params.id);
-  if (!student) return send(res, null);
-  res.status(204).end();
-}));
 
 module.exports = router;

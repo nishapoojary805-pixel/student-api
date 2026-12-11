@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CampusConnect - Attendance</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f4f1ff;
+            color: #292344;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        header {
+            background: #5b35a5;
+            color: white;
+            padding: 22px;
+            border-radius: 10px;
+            margin-bottom: 25px;
+        }
+
+        .section {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #ddd5f5;
+            margin-bottom: 25px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+        }
+
+        button, .back {
+            display: inline-block;
+            background: #5b35a5;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 7px;
+            cursor: pointer;
+            margin-top: 10px;
+            text-decoration: none;
+        }
+
+        button:hover, .back:hover {
+            background: #42247e;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #eee8ff;
+        }
+
+        #message {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+        <h1>CampusConnect</h1>
+        <p>Subjects & Attendance Management</p>
+    </header>
+
+    <a href="/" class="back">Back to Dashboard</a>
+
+    <div class="section">
+        <h2>Mark Student Attendance</h2>
+
+        <form id="attendanceForm">
+
+            <label>Student</label>
+            <select id="student" required>
+                <option value="">Select Student</option>
+            </select>
+
+            <label>Subject Name</label>
+            <input type="text" id="subject"
+                placeholder="Enter Subject Name" required>
+
+            <label>Date</label>
+            <input type="date" id="date" required>
+
+            <label>Attendance Status</label>
+            <select id="status" required>
+                <option value="">Select Status</option>
+                <option value="Present">Present</option>
+                <option value="Absent">Absent</option>
+                <option value="Late">Late</option>
+            </select>
+
+            <button type="submit">Save Attendance</button>
+
+        </form>
+
+        <p id="message"></p>
+    </div>
+
+    <div class="section">
+        <h2>Attendance Records</h2>
+
+        <button onclick="loadAttendance()">Refresh Records</button>
+
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Roll Number</th>
+                        <th>Subject</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="attendanceList"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+
+const token = localStorage.getItem("token");
+
+if (!token) {
+    window.location.href = "/login.html";
+}
+
+document.getElementById("date").value =
+    new Date().toLocaleDateString("en-CA");
+
+async function loadStudents() {
+
+    const studentSelect = document.getElementById("student");
+
+    try {
+        const response = await fetch("/api/students", {
+            headers: {
+                "Authorization": "Bearer " + token
+            }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to load students");
+        }
+
+        studentSelect.innerHTML =
+            '<option value="">Select Student</option>';
+
+        result.data.forEach(student => {
+            const option = document.createElement("option");
+            option.value = student._id;
+            option.textContent =
+                student.name + " - " +
+                (student.rollNumber || "No roll number");
+
+            studentSelect.appendChild(option);
+        });
+
+    } catch (error) {
+        document.getElementById("message").textContent =
+            error.message;
+    }
+}
+
+async function loadAttendance() {
+
+    const attendanceList =
+        document.getElementById("attendanceList");
+
+    attendanceList.innerHTML = "";
+
+    try {
+        const response = await fetch("/api/attendance", {
+            headers: {
+                "Authorization": "Bearer " + token
+            }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to load attendance");
+        }
+
+        result.data.forEach(record => {
+
+            const row = document.createElement("tr");
+
+            const student = record.student || {};
+
+            [
+                student.name || "Unknown",
+                student.rollNumber || "N/A",
+                record.subject,
+                record.date
+                    ? new Date(record.date).toLocaleDateString()
+                    : "N/A",
+                record.status
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value || "";
+                row.appendChild(cell);
+            });
+
+            attendanceList.appendChild(row);
+        });
+
+    } catch (error) {
+        document.getElementById("message").textContent =
+            error.message;
+    }
+}
+
+document.getElementById("attendanceForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const message = document.getElementById("message");
+
+    const attendance = {
+        student: document.getElementById("student").value,
+        subject: document.getElementById("subject").value.trim(),
+        date: document.getElementById("date").value,
+        status: document.getElementById("status").value
+    };
+
+    try {
+        const response = await fetch("/api/attendance", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify(attendance)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Unable to save attendance");
+        }
+
+        message.textContent = "Attendance saved successfully!";
+
+        document.getElementById("attendanceForm").reset();
+
+        document.getElementById("date").value =
+            new Date().toLocaleDateString("en-CA");
+
+        await loadStudents();
+        await loadAttendance();
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+
+window.addEventListener("DOMContentLoaded", async function() {
+    await loadStudents();
+    await loadAttendance();
+});
+
+</script>
+
+</body>
+</html>
+'@ | Set-Content -Path .\public\attendance.html -Encoding UTF8
